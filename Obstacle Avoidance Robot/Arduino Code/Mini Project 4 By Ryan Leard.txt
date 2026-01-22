@@ -1,0 +1,293 @@
+// Mini Project 4 By: Ryan Leard
+
+#include<math.h>
+
+const int LEDpins1[8] = {32, 31, 29, 27, 26, 33, 28, 30}; // LEFT DIGIT
+
+const int LEDpins2[8] = {35, 34, 24, 22, 23, 37, 36, 25}; // RIGHT DIGIT
+
+const int LEDnumber[10][8] = {
+ {1,1,1,1,1,1,0,0}, // 0
+ {0,1,1,0,0,0,0,0}, // 1
+ {1,1,0,1,1,0,1,0}, // 2
+ {1,1,1,1,0,0,1,0}, // 3
+ {0,1,1,0,0,1,1,0}, // 4
+ {1,0,1,1,0,1,1,0}, // 5
+ {1,0,1,1,1,1,1,0}, // 6
+ {1,1,1,0,0,0,0,0}, // 7
+ {1,1,1,1,1,1,1,0}, // 8
+ {1,1,1,1,0,1,1,0}  // 9
+};
+
+
+// Left US Sensor
+const int trigL = 6;
+const int echoL = 7;
+long durationL;
+long distanceL;
+
+float sampleUSL[3];
+
+float meanUSL;
+
+float sumUSL = 0;
+
+// Right US Sensor
+const int trigR = 3;
+const int echoR = 4;
+long durationR;
+long distanceR;
+
+float sampleUSR[3];
+
+float meanUSR;
+
+float sumUSR = 0;
+
+// Left IR Pin
+const int irLeftPin = A0;
+int raw10bitL;
+int raw8bitL;
+float distanceIRL;
+
+float sampleIRL[10];
+
+float meanIRL;
+
+float sumIRL = 0;
+
+// Right IR Pin
+const int irRightPin = A1;
+int raw10bitR;
+int raw8bitR;
+float distanceIRR;
+
+float sampleIRR[10];
+
+float meanIRR;
+
+float sumIRR = 0;
+
+// Left Motor Pin
+const int ENA = 5;
+const int ln1 = 12;
+const int ln2 = 11;
+
+// Right Motor Pin
+const int ENB = 10;
+const int ln3 = 9;
+const int ln4 = 8;
+
+
+// Thresholds
+float obstacle_Near = 25;  // cm
+float reverse_Trigger = 10;  // cm
+
+
+void setup() {
+  Serial.begin(9600);
+    
+  pinMode(trigL, OUTPUT);
+  pinMode(echoL, INPUT);
+  pinMode(trigR, OUTPUT);
+  pinMode(echoR, INPUT);
+
+  pinMode(ENA, OUTPUT);
+  pinMode(ln1, OUTPUT);
+  pinMode(ln2, OUTPUT);
+
+  pinMode(ENB, OUTPUT);
+  pinMode(ln3, OUTPUT);
+  pinMode(ln4, OUTPUT);
+
+  for(int i = 0; i<7; i++){
+    pinMode(LEDpins1[i], OUTPUT);
+    pinMode(LEDpins2[i], OUTPUT);
+  }
+
+}
+
+void displayNumber(int value) {
+
+  if (value < 0) value = 0;
+  if(value > 99) value = 99; 
+
+  int tens = value / 10;
+  int ones = value % 10;
+
+  // Right Digit
+  showDigit(LEDpins1, ones);
+
+  // Left Digit
+  showDigit(LEDpins2, tens);
+  
+}
+
+void showDigit(const int* pins, int value) {
+  for (int i = 0; i < 7; i++) {
+    digitalWrite(pins[i], LEDnumber[value][i] ? HIGH : LOW);
+  }
+}
+
+
+void loop() {
+  // LEFT ULTRASONIC
+  sumUSL = 0;
+  for(int i = 0; i<3; i++){
+  digitalWrite(trigL, LOW);
+  delayMicroseconds(3);
+  digitalWrite(trigL, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trigL, LOW);
+
+  durationL = pulseIn(echoL, HIGH);
+  distanceL = durationL * 0.034 / 2;
+
+  sampleUSL[i] = distanceL;
+  }
+  for(int i = 0; i<3; i++){
+    sumUSL += sampleUSL[i];
+  }
+  meanUSL = sumUSL/3;
+
+  distanceL = meanUSL;
+
+  // RIGHT ULTRASONIC
+  sumUSR = 0;
+  for(int i = 0; i<3; i++){
+  digitalWrite(trigR, LOW);
+  delayMicroseconds(3);
+  digitalWrite(trigR, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trigR, LOW);
+
+  durationR = pulseIn(echoR, HIGH);
+  distanceR = durationR * 0.034 / 2;
+
+  sampleUSR[i] = distanceR;
+  }
+  for(int i = 0; i<3; i++){
+    sumUSR += sampleUSR[i];
+  }
+  meanUSR = sumUSR/3;
+
+  distanceR = meanUSR;
+
+  // LEFT IR
+  sumIRL = 0;
+  for(int i = 0; i<10; i++){
+  raw10bitL = analogRead(irLeftPin);
+  raw8bitL = raw10bitL >> 2;
+  sampleIRL[i]=raw8bitL;
+  }
+  for(int i = 0; i<10; i++){
+    sumIRL += sampleIRL[i];
+  }
+  meanIRL = sumIRL/10;
+
+  distanceIRL = 50.444*pow(exp(1),(-0.013*meanIRL));
+
+  // RIGHT IR
+  sumIRR = 0;
+  for(int i = 0; i<10; i++){
+  raw10bitR = analogRead(irRightPin);
+  raw8bitR = raw10bitR >> 2;
+  sampleIRR[i]=raw8bitR;
+  }
+  for(int i = 0; i<10; i++){
+    sumIRR += sampleIRR[i];
+  }
+  meanIRR = sumIRR/10;
+
+  distanceIRR = 50.444 * pow(exp(1),(-0.013 * meanIRR));
+
+
+  // Display Closest Reading on 7-Segment Display
+
+  float closest = min(min(distanceL, distanceR), min(distanceIRL, distanceIRR));
+  int closestInt = (int)closest;
+  displayNumber(closestInt);
+
+
+
+  // OBSTACLE AVOIDANCE LOGIC (Corrected)
+
+  // REVERSE IF OBJECT TOO CLOSE US Sensor
+  if (distanceL <= reverse_Trigger || distanceR <= reverse_Trigger) {
+
+    // Reverse
+    digitalWrite(ln1, HIGH);
+    digitalWrite(ln2, LOW);
+    analogWrite(ENA, 200);
+
+    digitalWrite(ln3, HIGH);
+    digitalWrite(ln4, LOW);
+    analogWrite(ENB, 85);
+
+    delay(1500);    
+    return;
+    }
+  
+
+  // REVERSE IF OBJECT TOO CLOSE IR Sensor
+  if (distanceIRL <= reverse_Trigger || distanceIRR <= reverse_Trigger) {
+
+    // Reverse
+    digitalWrite(ln1, HIGH);
+    digitalWrite(ln2, LOW);
+    analogWrite(ENA, 200);
+
+    digitalWrite(ln3, HIGH);
+    digitalWrite(ln4, LOW);
+    analogWrite(ENB, 85);
+
+    delay(1500);    
+    return;
+    }  
+
+  // TURN LEFT (Obstacle on RIGHT)
+  if (distanceIRR <= obstacle_Near || distanceR <= obstacle_Near) {
+
+    // Left motor ON, Right motor OFF
+    digitalWrite(ln1, LOW);
+    digitalWrite(ln2, HIGH);
+    analogWrite(ENA, 0);
+
+    digitalWrite(ln3, LOW);
+    digitalWrite(ln4, HIGH);
+    analogWrite(ENB, 85);
+
+    return;
+  }
+
+
+  // TURN RIGHT (Obstacle on LEFT)
+  if (distanceIRL <= obstacle_Near || distanceL <= obstacle_Near) {
+
+    // Left motor OFF, Right motor ON
+    digitalWrite(ln1, LOW);
+    digitalWrite(ln2, HIGH);
+    analogWrite(ENA, 200);
+
+    digitalWrite(ln3, LOW);
+    digitalWrite(ln4, HIGH);
+    analogWrite(ENB, 0);
+
+    return;
+  }
+
+
+  // FORWARD (NO OBSTACLES)
+  digitalWrite(ln1, LOW);
+  digitalWrite(ln2, HIGH);
+  analogWrite(ENA, 200);
+
+  digitalWrite(ln3, LOW);
+  digitalWrite(ln4, HIGH);
+  analogWrite(ENB, 85);
+
+  
+}
+
+
+
